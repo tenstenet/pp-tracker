@@ -1,5 +1,5 @@
 // Слой запросов к FastAPI. В localStorage хранятся только токены входа.
-const API_BASE_URL = 'http://127.0.0.1:8000';
+const API_BASE_URL = '/api';
 const PRODUCT_CATEGORIES = {};
 const RECIPE_CATEGORIES = { mass: 'Массонабор', loss: 'Похудение', balance: 'Баланс' };
 
@@ -35,8 +35,7 @@ function _requireLogin() {
 async function _refreshAccessToken() {
   if (_refreshRequest) return _refreshRequest;
 
-  const refreshToken = localStorage.getItem('refresh_token');
-  if (!refreshToken) {
+  if (!localStorage.getItem('access_token')) {
     _requireLogin();
     throw new Error('Войдите в аккаунт заново');
   }
@@ -44,26 +43,22 @@ async function _refreshAccessToken() {
   _refreshRequest = (async () => {
     const res = await fetch(API_BASE_URL + '/users/access-token', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refresh_token: refreshToken })
+      credentials: 'same-origin'
     });
-
-    if (localStorage.getItem('refresh_token') !== refreshToken) {
-      throw new Error('Состояние входа изменилось. Повторите действие');
-    }
 
     if (res.status === 401) {
       _requireLogin();
-      throw new Error('Срок входа истёк. Войдите в аккаунт заново');
+      throw new Error('Срок входа истёк. Войдите заново');
     }
-    if (!res.ok) throw new Error('Не удалось обновить токен. Повторите действие позже');
+
+    if (!res.ok) {
+      throw new Error('Не удалось обновить токен');
+    }
 
     const data = await res.json();
+
     if (typeof data.access_token !== 'string' || !data.access_token) {
       throw new Error('Сервер не вернул access-токен');
-    }
-    if (localStorage.getItem('refresh_token') !== refreshToken) {
-      throw new Error('Состояние входа изменилось. Повторите действие');
     }
 
     localStorage.setItem('access_token', data.access_token);
@@ -97,7 +92,8 @@ async function _http(method, url, body, retry = true) {
       ? undefined
       : isForm
         ? body
-        : JSON.stringify(body)
+        : JSON.stringify(body),
+    credentials: 'same-origin'
   });
 
   const isProtected = ![
@@ -231,7 +227,7 @@ const API = {
     const tokens = await _http('POST', '/users/token', form);
 
     localStorage.setItem('access_token', tokens.access_token);
-    localStorage.setItem('refresh_token', tokens.refresh_token);
+    // localStorage.setItem('refresh_token', tokens.refresh_token);
     _currentUser = null;
 
     try {
@@ -260,31 +256,36 @@ const API = {
     return _currentUser;
   },
 
-  // restoreUser() — проверить вход на сервере после открытия страницы
-  async restoreUser() {
-    if (_currentUser) return _currentUser;
-    if (!localStorage.getItem('access_token') && !localStorage.getItem('refresh_token')) {
-      return null;
-    }
-    if (_profileRequest) return _profileRequest;
+// restoreUser() — проверить вход на сервере после открытия страницы
+async restoreUser() {
+  if (_currentUser) return _currentUser;
 
-    _profileRequest = (async () => {
-      try {
-        return await this.getProfile();
-      } catch (error) {
-        if (!localStorage.getItem('access_token') && !localStorage.getItem('refresh_token')) {
-          return null;
-        }
-        throw error;
-      }
-    })();
+  if (!localStorage.getItem('access_token')) {
+    return null;
+  }
 
+  if (_profileRequest) return _profileRequest;
+
+  _profileRequest = (async () => {
     try {
-      return await _profileRequest;
-    } finally {
-      _profileRequest = null;
+      return await this.getProfile();
+    } catch (error) {
+      // Если сессия была очищена из-за невалидного refresh-cookie,
+      // пользователь больше не авторизован.
+      if (!localStorage.getItem('access_token')) {
+        return null;
+      }
+
+      throw error;
     }
-  },
+  })();
+
+  try {
+    return await _profileRequest;
+  } finally {
+    _profileRequest = null;
+  }
+},
 
   isAdmin() {
     const u = this.getCurrentUser();
@@ -293,11 +294,7 @@ const API = {
 
   // getProfile() — загрузить профиль с сервера и сохранить в памяти страницы
   async getProfile() {
-    const sessionToken = localStorage.getItem('refresh_token');
     const profile = await _http('GET', '/profile');
-    if (localStorage.getItem('refresh_token') !== sessionToken) {
-      throw new Error('Состояние входа изменилось. Повторите действие');
-    }
     const user = { ...profile, registeredAt: profile.created_at };
     this._setCurrentUser(user);
     return user;
