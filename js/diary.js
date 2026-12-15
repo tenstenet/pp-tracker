@@ -19,6 +19,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const totalProteinEl = document.getElementById('total-protein');
   const totalFatsEl = document.getElementById('total-fats');
   const totalCarbsEl = document.getElementById('total-carbs');
+  const planSummary = document.getElementById('diary-plan-summary');
+  let planRequest = 0;
 
   // ---- Инициализация ----
   renderDate();
@@ -97,6 +99,22 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Дата остаётся в адресе — после обновления страницы откроется тот же день
     try { history.replaceState(null, '', `?date=${currentDate}`); } catch (e) { /* не критично */ }
+    loadPlan(currentDate);
+  }
+
+  async function loadPlan(date) {
+    const request = ++planRequest;
+    planSummary.textContent = 'Загружаем норму…';
+    try {
+      const plan = await API.getNutritionPlan(date);
+      if (request === planRequest) {
+        planSummary.textContent = NutritionPlan.summary(plan, 'На эту дату норма не задана.');
+      }
+    } catch (error) {
+      if (request === planRequest) {
+        planSummary.textContent = NutritionPlan.unavailable(error) || 'Не удалось загрузить норму за день.';
+      }
+    }
   }
 
   async function loadAndRender() {

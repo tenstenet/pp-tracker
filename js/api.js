@@ -300,6 +300,14 @@ async restoreUser() {
     return user;
   },
 
+  async getNutritionPlan(date) {
+    return _http('GET', '/profile/plan' + _qs({ date }));
+  },
+
+  async updateNutritionPlan(changes) {
+    return _http('PATCH', '/profile/plan', changes);
+  },
+
   async updateName(name) {
     name = String(name || '').trim();
     if (name.length < 2) throw new Error('Введите имя и фамилию');

@@ -1437,3 +1437,54 @@ a {
   .recipe-ingredient-row { grid-template-columns: minmax(0, 1fr) auto; }
   .recipe-ingredient-row select { grid-column: 1 / -1; }
 }
+
+/* Дневная норма в профиле и дневнике */
+.plan-fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.plan-fieldset legend {
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px 16px;
+}
+
+.plan-grid input,
+.plan-grid select {
+  margin-top: 6px;
+}
+
+.plan-manual-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.plan-save {
+  margin-top: 16px;
+}
+
+.plan-retry[hidden] {
+  display: none;
+}
+
+.diary-plan {
+  border-top: 1px solid var(--color-border);
+  margin-top: 18px;
+  padding-top: 14px;
+}
+
+.diary-plan a {
+  display: inline-block;
+  margin-top: 6px;
+  text-decoration: underline;
+}
