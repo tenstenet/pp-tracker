@@ -1,85 +1,54 @@
-// js/register.js
-
-document.addEventListener('DOMContentLoaded', async () => {
+document.addEventListener('DOMContentLoaded', () => {
   const form = document.getElementById('register-form');
-  if (!form) return;
+  const name = document.getElementById('reg-name');
+  const email = document.getElementById('reg-email');
+  const password = document.getElementById('reg-password');
+  const repeat = document.getElementById('reg-password2');
 
-  // Проверяем сохранённые токены на сервере, а не локальную копию профиля.
-  setLoading(form, true);
-  try {
-    if (await API.restoreUser()) {
-      location.replace('diary.html');
-      return;
-    }
-  } catch (error) {
-    showError('reg-email', 'Не удалось проверить вход: ' + error.message);
-  } finally {
-    setLoading(form, false);
-  }
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    clearErrors();
-
-    const name  = document.getElementById('reg-name').value.trim();
-    const email = document.getElementById('reg-email').value.trim();
-    const pass  = document.getElementById('reg-password').value;
-    const pass2 = document.getElementById('reg-password2').value;
-
-    let hasError = false;
-
-    if (name.length < 2) {
-      showError('reg-name', 'Введите имя и фамилию');
-      hasError = true;
-    }
-    if (!isValidEmail(email)) {
-      showError('reg-email', 'Некорректный email');
-      hasError = true;
-    }
-    if (pass.length < 8) {
-      showError('reg-password', 'Пароль от 8 символов');
-      hasError = true;
-    }
-    if (pass !== pass2) {
-      showError('reg-password2', 'Пароли не совпадают');
-      hasError = true;
-    }
-
-    if (hasError) return;
-
-    setLoading(form, true);
-
-    try {
-      await API.register({ name, email, password: pass });
-      location.href = 'diary.html';
-    } catch (err) {
-      showError('reg-email', err.message);
-      setLoading(form, false);
-    }
+  AuthForm.init(form, {
+    pendingText: 'Создаём...',
+    validate: () => [
+      [name, nameError(name.value.trim())],
+      [email, AuthForm.emailError(email.value.trim())],
+      [password, passwordError(password.value)],
+      [repeat, repeatError()],
+    ],
+    submit: () => API.register({
+      name: name.value.trim(),
+      email: email.value.trim(),
+      password: password.value,
+    }),
+    onError(error, { showFieldError, showRequestError }) {
+      if (error.status === 409) {
+        showFieldError(email, 'Аккаунт с такой почтой уже есть. Войдите или укажите другую почту.');
+        email.focus();
+      } else {
+        showRequestError(error, 'Не удалось создать аккаунт. Проверьте данные и попробуйте снова.');
+      }
+    },
   });
 
-  // ---------- Вспомогательные ----------
-
-  function isValidEmail(value) {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  function nameError(value) {
+    if (!value) return 'Введите имя и фамилию.';
+    const length = Array.from(value).length;
+    if (length < 2 || length > 255) return 'Имя должно содержать от 2 до 255 символов.';
+    return '';
   }
 
-  function showError(id, message) {
-    const input = document.getElementById(id);
-    const error = document.querySelector(`[data-error-for="${id}"]`);
-    if (input) input.classList.add('form__input_error');
-    if (error) error.textContent = message;
+  function passwordError(value) {
+    if (!value) return 'Введите пароль.';
+    const length = Array.from(value).length;
+    if (length < 8 || length > 20) return 'Пароль должен содержать от 8 до 20 символов.';
+    // Учитываем ограничение bcrypt для многобайтовых символов.
+    if (new TextEncoder().encode(value).length > 72) {
+      return 'Пароль слишком длинный. Сократите его и попробуйте снова.';
+    }
+    return '';
   }
 
-  function clearErrors() {
-    document.querySelectorAll('.form__error').forEach(el => el.textContent = '');
-    document.querySelectorAll('.form__input_error').forEach(el => el.classList.remove('form__input_error'));
-  }
-
-  function setLoading(form, isLoading) {
-    const btn = form.querySelector('button[type="submit"]');
-    if (!btn) return;
-    btn.disabled = isLoading;
-    btn.textContent = isLoading ? 'Создаём...' : 'Создать аккаунт';
+  function repeatError() {
+    if (!repeat.value) return 'Повторите пароль.';
+    if (repeat.value !== password.value) return 'Пароли не совпадают.';
+    return '';
   }
 });
