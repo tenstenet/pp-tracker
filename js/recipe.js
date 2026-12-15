@@ -73,11 +73,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     kbjuEl.textContent = `${recipe.calories} ккал · Б ${recipe.protein} · Ж ${recipe.fats} · У ${recipe.carbs}`;
 
-    ingredientsEl.innerHTML = (recipe.ingredients || [])
-      .map(i => `<li>${escapeHtml(i)}</li>`).join('');
+    renderList(ingredientsEl, recipe.ingredients || []);
+    renderList(stepsEl, recipe.steps || []);
+  }
 
-    stepsEl.innerHTML = (recipe.steps || [])
-      .map(s => `<li>${escapeHtml(s)}</li>`).join('');
+  function renderList(container, items) {
+    container.replaceChildren(...items.map(text => {
+      const item = document.createElement('li');
+      item.textContent = text;
+      return item;
+    }));
   }
 
   function renderFav() {
@@ -150,11 +155,4 @@ document.addEventListener('DOMContentLoaded', async () => {
     return today;
   }
 
-  function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
 });

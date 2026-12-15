@@ -69,7 +69,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       console.error(err);
       emptySearch.style.display = 'none';
       grid.style.display = 'grid';
-      grid.innerHTML = `<div class="diary-empty" style="grid-column: 1 / -1;">Ошибка: ${escapeHtml(err.message)}</div>`;
+      const error = createElement('div', 'diary-empty', `Ошибка: ${err.message}`);
+      error.style.gridColumn = '1 / -1';
+      grid.replaceChildren(error);
     }
   }
 
@@ -78,34 +80,40 @@ document.addEventListener('DOMContentLoaded', async () => {
     emptySearch.style.display = isEmpty ? 'block' : 'none';
     grid.style.display        = isEmpty ? 'none'  : 'grid';
 
-    grid.innerHTML = items.map(p => {
-      const isFav = favIds.has(p.id);
-      return `
-        <div class="product-card">
-          ${p.imagePath ? `<img class="product-card__image" src="${escapeHtml(API.getImageUrl(p.imagePath))}" alt="${escapeHtml(p.name)}" loading="lazy">` : ''}
-          <div class="product-card__head">
-            <div class="product-card__name">${escapeHtml(p.name)}</div>
-            <button type="button" class="product-card__fav ${isFav ? 'product-card__fav_active' : ''}"
-                    data-action="fav" data-id="${p.id}" aria-label="В избранное">★</button>
-          </div>
-          <div class="product-card__kbju">
-            ${p.calories} ккал · Б ${p.protein} · Ж ${p.fats} · У ${p.carbs}
-          </div>
-          <div class="product-card__hint">на 100 г · ${escapeHtml(categories[p.category] || 'Без категории')}</div>
-          <div class="product-card__actions">
-            <button type="button" class="button button_theme_green product-card__add"
-                    data-action="add" data-id="${p.id}">Добавить</button>
-          </div>
-          ${isAdmin ? `
-          <div class="product-card__actions">
-            <button type="button" class="button button_theme_outline product-card__add"
-                    data-action="edit" data-id="${p.id}">Изменить</button>
-            <button type="button" class="button button_theme_outline product-card__add"
-                    data-action="delete" data-id="${p.id}">Удалить</button>
-          </div>` : ''}
-        </div>
-      `;
-    }).join('');
+    grid.replaceChildren(...items.map(item => {
+      const card = createElement('div', 'product-card');
+      if (item.imagePath) {
+        const image = createElement('img', 'product-card__image');
+        image.src = API.getImageUrl(item.imagePath);
+        image.alt = item.name;
+        image.loading = 'lazy';
+        card.append(image);
+      }
+
+      const header = createElement('div', 'product-card__head');
+      const favorite = createActionButton('product-card__fav', 'fav', item.id, '★');
+      favorite.classList.toggle('product-card__fav_active', favIds.has(item.id));
+      favorite.setAttribute('aria-label', 'В избранное');
+      header.append(createElement('div', 'product-card__name', item.name), favorite);
+
+      const nutrition = createElement('div', 'product-card__kbju',
+        `${item.calories} ккал · Б ${item.protein} · Ж ${item.fats} · У ${item.carbs}`);
+      const category = categories[item.category] || 'Без категории';
+      const hint = createElement('div', 'product-card__hint', `на 100 г · ${category}`);
+      const actions = createElement('div', 'product-card__actions');
+      actions.append(createActionButton('button button_theme_green product-card__add', 'add', item.id, 'Добавить'));
+      card.append(header, nutrition, hint, actions);
+
+      if (isAdmin) {
+        const adminActions = createElement('div', 'product-card__actions');
+        adminActions.append(
+          createActionButton('button button_theme_outline product-card__add', 'edit', item.id, 'Изменить'),
+          createActionButton('button button_theme_outline product-card__add', 'delete', item.id, 'Удалить')
+        );
+        card.append(adminActions);
+      }
+      return card;
+    }));
   }
 
   grid.addEventListener('click', (e) => {
@@ -168,15 +176,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     const grams = Number(gramsInput.value) || 0;
     const f = grams / 100;
 
-    preview.innerHTML = `
-      <div class="grams-panel__preview-title">Итого за ${grams} г:</div>
-      <div class="grams-panel__preview-values">
-        <b>${Math.round(selectedProduct.calories * f)} ккал</b>
-        · Б ${round1(selectedProduct.protein * f)}
-        · Ж ${round1(selectedProduct.fats * f)}
-        · У ${round1(selectedProduct.carbs * f)}
-      </div>
-    `;
+    const title = createElement('div', 'grams-panel__preview-title', `Итого за ${grams} г:`);
+    const values = createElement('div', 'grams-panel__preview-values');
+    const calories = document.createElement('b');
+    calories.textContent = `${Math.round(selectedProduct.calories * f)} ккал`;
+    values.append(
+      calories,
+      ` · Б ${round1(selectedProduct.protein * f)} · Ж ${round1(selectedProduct.fats * f)} · У ${round1(selectedProduct.carbs * f)}`
+    );
+    preview.replaceChildren(title, values);
   }
 
   gramsInput.addEventListener('input', updatePreview);
@@ -350,11 +358,18 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function round1(n) { return Math.round(n * 10) / 10; }
 
-  function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+  function createElement(tag, className, text) {
+    const element = document.createElement(tag);
+    element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+
+  function createActionButton(className, action, id, label) {
+    const button = createElement('button', className, label);
+    button.type = 'button';
+    button.dataset.action = action;
+    button.dataset.id = id;
+    return button;
   }
 });

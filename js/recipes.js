@@ -51,7 +51,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       console.error(err);
       emptySearch.style.display = 'none';
       grid.style.display = 'grid';
-      grid.innerHTML = `<div class="diary-empty" style="grid-column: 1 / -1;">Ошибка: ${escapeHtml(err.message)}</div>`;
+      const error = createElement('div', 'diary-empty', `Ошибка: ${err.message}`);
+      error.style.gridColumn = '1 / -1';
+      grid.replaceChildren(error);
     }
   }
 
@@ -60,38 +62,44 @@ document.addEventListener('DOMContentLoaded', async () => {
     emptySearch.style.display = isEmpty ? 'block' : 'none';
     grid.style.display        = isEmpty ? 'none'  : 'grid';
 
-    grid.innerHTML = items.map(r => {
-      const isFav = favIds.has(r.id);
-      return `
-        <div class="product-card">
-          ${r.imagePath ? `<img class="product-card__image" src="${escapeHtml(API.getImageUrl(r.imagePath))}" alt="${escapeHtml(r.name)}" loading="lazy">` : ''}
-          <div class="product-card__head">
-            <div class="product-card__name">${escapeHtml(r.name)}</div>
-            <button type="button" class="product-card__fav ${isFav ? 'product-card__fav_active' : ''}"
-                    data-action="fav" data-id="${r.id}" aria-label="В избранное">★</button>
-          </div>
-          <div class="product-card__kbju">
-            ${r.calories} ккал · Б ${r.protein} · Ж ${r.fats} · У ${r.carbs}
-          </div>
-          <div class="product-card__hint">
-            ${escapeHtml(categories[r.category] || 'Без категории')}${r.description ? ' · ' + escapeHtml(r.description) : ''}
-          </div>
-          <div class="product-card__actions">
-            <a class="button button_theme_outline product-card__add"
-               href="recipe.html?id=${r.id}&date=${dateFromURL}">Рецепт</a>
-            <button type="button" class="button button_theme_green product-card__add"
-                    data-action="add" data-id="${r.id}">В дневник</button>
-          </div>
-          ${isAdmin ? `
-          <div class="product-card__actions">
-            <button type="button" class="button button_theme_outline product-card__add"
-                    data-action="edit" data-id="${r.id}">Изменить</button>
-            <button type="button" class="button button_theme_outline product-card__add"
-                    data-action="delete" data-id="${r.id}">Удалить</button>
-          </div>` : ''}
-        </div>
-      `;
-    }).join('');
+    grid.replaceChildren(...items.map(item => {
+      const card = createElement('div', 'product-card');
+      if (item.imagePath) {
+        const image = createElement('img', 'product-card__image');
+        image.src = API.getImageUrl(item.imagePath);
+        image.alt = item.name;
+        image.loading = 'lazy';
+        card.append(image);
+      }
+
+      const header = createElement('div', 'product-card__head');
+      const favorite = createActionButton('product-card__fav', 'fav', item.id, '★');
+      favorite.classList.toggle('product-card__fav_active', favIds.has(item.id));
+      favorite.setAttribute('aria-label', 'В избранное');
+      header.append(createElement('div', 'product-card__name', item.name), favorite);
+
+      const nutrition = createElement('div', 'product-card__kbju',
+        `${item.calories} ккал · Б ${item.protein} · Ж ${item.fats} · У ${item.carbs}`);
+      const category = categories[item.category] || 'Без категории';
+      const description = item.description ? ` · ${item.description}` : '';
+      const hint = createElement('div', 'product-card__hint', category + description);
+      const actions = createElement('div', 'product-card__actions');
+      const link = createElement('a', 'button button_theme_outline product-card__add', 'Рецепт');
+      link.href = `recipe.html?${new URLSearchParams({ id: item.id, date: dateFromURL })}`;
+      actions.append(link);
+      actions.append(createActionButton('button button_theme_green product-card__add', 'add', item.id, 'В дневник'));
+      card.append(header, nutrition, hint, actions);
+
+      if (isAdmin) {
+        const adminActions = createElement('div', 'product-card__actions');
+        adminActions.append(
+          createActionButton('button button_theme_outline product-card__add', 'edit', item.id, 'Изменить'),
+          createActionButton('button button_theme_outline product-card__add', 'delete', item.id, 'Удалить')
+        );
+        card.append(adminActions);
+      }
+      return card;
+    }));
   }
 
   grid.addEventListener('click', (e) => {
@@ -347,11 +355,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     return today;
   }
 
-  function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+  function createElement(tag, className, text) {
+    const element = document.createElement(tag);
+    element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+
+  function createActionButton(className, action, id, label) {
+    const button = createElement('button', className, label);
+    button.type = 'button';
+    button.dataset.action = action;
+    button.dataset.id = id;
+    return button;
   }
 });

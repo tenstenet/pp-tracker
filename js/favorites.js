@@ -38,81 +38,78 @@ document.addEventListener('DOMContentLoaded', async () => {
       renderRecipes(favRecipes);
     } catch (err) {
       console.error(err);
-      productsContainer.innerHTML = `<div class="diary-empty" style="grid-column: 1 / -1;">Ошибка: ${escapeHtml(err.message)}</div>`;
-      recipesContainer.innerHTML  = '';
+      productsContainer.replaceChildren(createMessage(`Ошибка: ${err.message}`));
+      recipesContainer.replaceChildren();
     }
   }
 
-  // ============ РЕНДЕР: ПРОДУКТЫ ============
+  // ============ КАРТОЧКИ ИЗБРАННОГО ============
 
   function renderProducts(items) {
-    if (items.length === 0) {
-      productsContainer.innerHTML = `
-        <div class="diary-empty" style="grid-column: 1 / -1;">
-          Ты пока не добавил ни один продукт в избранное
-        </div>
-      `;
+    if (!items.length) {
+      productsContainer.replaceChildren(createMessage('Ты пока не добавил ни один продукт в избранное'));
       return;
     }
 
-    productsContainer.innerHTML = items.map(p => `
-      <div class="product-card">
-        ${p.imagePath ? `<img class="product-card__image" src="${escapeHtml(API.getImageUrl(p.imagePath))}" alt="${escapeHtml(p.name)}" loading="lazy">` : ''}
-        <div class="product-card__head">
-          <div class="product-card__name">${escapeHtml(p.name)}</div>
-          <button type="button" class="product-card__fav product-card__fav_active"
-                  data-action="remove" data-type="product" data-id="${p.itemId}"
-                  aria-label="Убрать из избранного">★</button>
-        </div>
-        <div class="product-card__kbju">
-          ${p.calories} ккал · Б ${p.protein} · Ж ${p.fats} · У ${p.carbs}
-        </div>
-        <div class="product-card__hint">на 100 г</div>
-        <div class="product-card__actions">
-          <button type="button" class="button button_theme_green product-card__add"
-                  data-action="add-product" data-id="${p.itemId}">В дневник</button>
-          <button type="button" class="button button_theme_outline product-card__add"
-                  data-action="remove" data-type="product" data-id="${p.itemId}">Убрать</button>
-        </div>
-      </div>
-    `).join('');
+    productsContainer.replaceChildren(...items.map(item => renderCard(item, 'product')));
   }
 
-  // ============ РЕНДЕР: РЕЦЕПТЫ ============
-
   function renderRecipes(items) {
-    if (items.length === 0) {
-      recipesContainer.innerHTML = `
-        <div class="diary-empty" style="grid-column: 1 / -1;">
-          Ты пока не добавил ни один рецепт в избранное
-        </div>
-      `;
+    if (!items.length) {
+      recipesContainer.replaceChildren(createMessage('Ты пока не добавил ни один рецепт в избранное'));
       return;
     }
 
-    recipesContainer.innerHTML = items.map(r => `
-      <div class="product-card">
-        ${r.imagePath ? `<img class="product-card__image" src="${escapeHtml(API.getImageUrl(r.imagePath))}" alt="${escapeHtml(r.name)}" loading="lazy">` : ''}
-        <div class="product-card__head">
-          <div class="product-card__name">
-            <a href="recipe.html?id=${r.itemId}&date=${dateFromURL}" style="color: inherit; text-decoration: none;">${escapeHtml(r.name)}</a>
-          </div>
-          <button type="button" class="product-card__fav product-card__fav_active"
-                  data-action="remove" data-type="recipe" data-id="${r.itemId}"
-                  aria-label="Убрать из избранного">★</button>
-        </div>
-        <div class="product-card__kbju">
-          ${r.calories} ккал · Б ${r.protein} · Ж ${r.fats} · У ${r.carbs}
-        </div>
-        <div class="product-card__hint">${r.description ? escapeHtml(r.description) : 'на 1 порцию'}</div>
-        <div class="product-card__actions">
-          <button type="button" class="button button_theme_green product-card__add"
-                  data-action="add-recipe" data-id="${r.itemId}">В дневник</button>
-          <button type="button" class="button button_theme_outline product-card__add"
-                  data-action="remove" data-type="recipe" data-id="${r.itemId}">Убрать</button>
-        </div>
-      </div>
-    `).join('');
+    recipesContainer.replaceChildren(...items.map(item => renderCard(item, 'recipe')));
+  }
+
+  function renderCard(item, type) {
+    const card = createElement('div', 'product-card');
+    if (item.imagePath) {
+      const image = createElement('img', 'product-card__image');
+      image.src = API.getImageUrl(item.imagePath);
+      image.alt = item.name;
+      image.loading = 'lazy';
+      card.append(image);
+    }
+
+    const isRecipe = type === 'recipe';
+    const header = createElement('div', 'product-card__head');
+    const name = createElement('div', 'product-card__name');
+    if (isRecipe) {
+      const link = document.createElement('a');
+      link.textContent = item.name;
+      link.href = `recipe.html?${new URLSearchParams({ id: item.itemId, date: dateFromURL })}`;
+      link.style.color = 'inherit';
+      link.style.textDecoration = 'none';
+      name.append(link);
+    } else {
+      name.textContent = item.name;
+    }
+
+    const star = createActionButton('product-card__fav product-card__fav_active', 'remove', item.itemId, '★');
+    star.dataset.type = type;
+    star.setAttribute('aria-label', 'Убрать из избранного');
+    header.append(name, star);
+
+    const nutrition = createElement('div', 'product-card__kbju',
+      `${item.calories} ккал · Б ${item.protein} · Ж ${item.fats} · У ${item.carbs}`);
+    const hint = createElement('div', 'product-card__hint',
+      isRecipe ? item.description || 'на 1 порцию' : 'на 100 г');
+    const actions = createElement('div', 'product-card__actions');
+    const add = createActionButton('button button_theme_green product-card__add',
+      isRecipe ? 'add-recipe' : 'add-product', item.itemId, 'В дневник');
+    const remove = createActionButton('button button_theme_outline product-card__add', 'remove', item.itemId, 'Убрать');
+    remove.dataset.type = type;
+    actions.append(add, remove);
+    card.append(header, nutrition, hint, actions);
+    return card;
+  }
+
+  function createMessage(text) {
+    const message = createElement('div', 'diary-empty', text);
+    message.style.gridColumn = '1 / -1';
+    return message;
   }
 
   // Один обработчик на обе сетки (делегирование событий)
@@ -178,15 +175,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     const grams = Number(gramsInput.value) || 0;
     const f = grams / 100;
 
-    preview.innerHTML = `
-      <div class="grams-panel__preview-title">Итого за ${grams} г:</div>
-      <div class="grams-panel__preview-values">
-        <b>${Math.round(selectedProduct.calories * f)} ккал</b>
-        · Б ${round1(selectedProduct.protein * f)}
-        · Ж ${round1(selectedProduct.fats * f)}
-        · У ${round1(selectedProduct.carbs * f)}
-      </div>
-    `;
+    const title = createElement('div', 'grams-panel__preview-title', `Итого за ${grams} г:`);
+    const values = createElement('div', 'grams-panel__preview-values');
+    const calories = document.createElement('b');
+    calories.textContent = `${Math.round(selectedProduct.calories * f)} ккал`;
+    values.append(
+      calories,
+      ` · Б ${round1(selectedProduct.protein * f)} · Ж ${round1(selectedProduct.fats * f)} · У ${round1(selectedProduct.carbs * f)}`
+    );
+    preview.replaceChildren(title, values);
   }
 
   gramsInput.addEventListener('input', updatePreview);
@@ -286,11 +283,18 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function round1(n) { return Math.round(n * 10) / 10; }
 
-  function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+  function createElement(tag, className, text) {
+    const element = document.createElement(tag);
+    element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+
+  function createActionButton(className, action, id, label) {
+    const button = createElement('button', className, label);
+    button.type = 'button';
+    button.dataset.action = action;
+    button.dataset.id = id;
+    return button;
   }
 });

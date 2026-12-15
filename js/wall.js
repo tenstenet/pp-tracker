@@ -47,42 +47,112 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  // renderFeed() — показать посты, сохранив открытые комментарии и черновики
+  function createElement(tag, className, text) {
+    const element = document.createElement(tag);
+    element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+
+  function createActionButton(className, action, text, label) {
+    const button = createElement('button', className, text);
+    button.type = 'button';
+    button.dataset.action = action;
+    if (label) button.setAttribute('aria-label', label);
+    return button;
+  }
+
+  // Сохраняем открытые комментарии и черновики при перерисовке.
   function renderFeed() {
-    feed.querySelectorAll('.post').forEach(element => {
-      drafts.set(Number(element.dataset.postId), element.querySelector('.post__comment-input').value);
-    });
+    for (const card of feed.querySelectorAll('.post')) {
+      const input = card.querySelector('.post__comment-input');
+      drafts.set(Number(card.dataset.postId), input.value);
+    }
+
     emptyFeed.style.display = posts.length ? 'none' : 'block';
     more.hidden = !hasMore;
     more.textContent = 'Показать ещё';
-    feed.innerHTML = posts.map(post => {
-      const canDelete = post.authorId === currentUser.id || currentUser.role === 'admin';
-      return '<article class="post" data-post-id="' + post.id + '">' +
-        '<header class="post__head"><div class="post__avatar">' + escapeHtml(initials(post.authorName)) + '</div>' +
-        '<div class="post__author"><div class="post__author-name">' + escapeHtml(post.authorName) + '</div>' +
-        '<div class="post__date">' + escapeHtml(formatDate(post.createdAt)) + '</div></div>' +
-        (canDelete ? '<button type="button" class="post__delete" data-action="delete" aria-label="Удалить пост">×</button>' : '') + '</header>' +
-        '<div class="post__text">' + escapeHtml(post.text).replace(/\n/g, '<br>') + '</div>' +
-        '<footer class="post__actions"><button type="button" class="post__action ' + (post.liked ? 'post__action_active' : '') + '" data-action="like">👍 <span>' + post.likesCount + '</span></button>' +
-        '<button type="button" class="post__action" data-action="comments">💬 <span>' + post.commentsCount + '</span></button></footer>' +
-        '<div class="post__comments" style="display:' + (opened.has(post.id) ? 'block' : 'none') + '">' +
-        '<div class="post__comments-list">' + (comments.get(post.id) || []).map(renderComment).join('') + '</div>' +
-        '<form class="post__comment-form"><input type="text" class="form__input post__comment-input" placeholder="Написать комментарий..." aria-label="Текст комментария" maxlength="300" required>' +
-        '<button type="submit" class="button button_theme_green post__comment-submit">Отправить</button></form></div></article>';
-    }).join('');
-    feed.querySelectorAll('.post').forEach(element => {
-      element.querySelector('.post__comment-input').value = drafts.get(Number(element.dataset.postId)) || '';
-    });
+    const fragment = document.createDocumentFragment();
+
+    for (const post of posts) {
+      const card = createElement('article', 'post');
+      card.dataset.postId = post.id;
+
+      const header = createElement('header', 'post__head');
+      const author = createElement('div', 'post__author');
+      author.append(
+        createElement('div', 'post__author-name', post.authorName),
+        createElement('div', 'post__date', formatDate(post.createdAt))
+      );
+      header.append(
+        createElement('div', 'post__avatar', initials(post.authorName)),
+        author
+      );
+      if (post.authorId === currentUser.id || currentUser.role === 'admin') {
+        header.append(createActionButton('post__delete', 'delete', '×', 'Удалить пост'));
+      }
+
+      const body = createElement('div', 'post__text', post.text);
+      const actions = createElement('footer', 'post__actions');
+      const like = createActionButton('post__action', 'like', '👍 ');
+      like.classList.toggle('post__action_active', post.liked);
+      like.append(createElement('span', '', post.likesCount));
+      const showComments = createActionButton('post__action', 'comments', '💬 ');
+      showComments.append(createElement('span', '', post.commentsCount));
+      actions.append(like, showComments);
+
+      const panel = createElement('div', 'post__comments');
+      panel.style.display = opened.has(post.id) ? 'block' : 'none';
+      const list = createElement('div', 'post__comments-list');
+      for (const comment of comments.get(post.id) || []) {
+        list.append(renderComment(comment));
+      }
+
+      const commentForm = createElement('form', 'post__comment-form');
+      const input = createElement('input', 'form__input post__comment-input');
+      input.type = 'text';
+      input.placeholder = 'Написать комментарий...';
+      input.setAttribute('aria-label', 'Текст комментария');
+      input.maxLength = 300;
+      input.required = true;
+      input.value = drafts.get(post.id) || '';
+      const submit = createElement(
+        'button',
+        'button button_theme_green post__comment-submit',
+        'Отправить'
+      );
+      submit.type = 'submit';
+      commentForm.append(input, submit);
+      panel.append(list, commentForm);
+      card.append(header, body, actions, panel);
+      fragment.append(card);
+    }
+
+    feed.replaceChildren(fragment);
   }
 
-  // renderComment(item) — подготовить разметку комментария с проверкой кнопки удаления
   function renderComment(item) {
-    const canDelete = item.authorId === currentUser.id || currentUser.role === 'admin';
-    return '<div class="comment" data-comment-id="' + item.id + '"><div class="comment__avatar">' + escapeHtml(initials(item.authorName)) + '</div>' +
-      '<div class="comment__body"><div class="comment__head"><span class="comment__author">' + escapeHtml(item.authorName) + '</span>' +
-      '<span class="comment__date">' + escapeHtml(formatDate(item.createdAt)) + '</span>' +
-      (canDelete ? '<button type="button" class="comment__delete" data-action="delete-comment" aria-label="Удалить комментарий">×</button>' : '') +
-      '</div><div class="comment__text">' + escapeHtml(item.text) + '</div></div></div>';
+    const comment = createElement('div', 'comment');
+    comment.dataset.commentId = item.id;
+
+    const body = createElement('div', 'comment__body');
+    const header = createElement('div', 'comment__head');
+    header.append(
+      createElement('span', 'comment__author', item.authorName),
+      createElement('span', 'comment__date', formatDate(item.createdAt))
+    );
+    if (item.authorId === currentUser.id || currentUser.role === 'admin') {
+      header.append(
+        createActionButton('comment__delete', 'delete-comment', '×', 'Удалить комментарий')
+      );
+    }
+
+    body.append(header, createElement('div', 'comment__text', item.text));
+    comment.append(
+      createElement('div', 'comment__avatar', initials(item.authorName)),
+      body
+    );
+    return comment;
   }
 
   // Загрузка комментариев выполняется только при раскрытии поста.
@@ -176,11 +246,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // formatDate(value) — показать время публикации
   function formatDate(value) { return new Date(value).toLocaleString('ru-RU'); }
-
-  // escapeHtml(value) — вывести пользовательский текст без выполнения HTML
-  function escapeHtml(value) {
-    return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
 
   // showToast(message) — показать временное уведомление
   function showToast(message) {

@@ -1178,6 +1178,7 @@ a {
   line-height: 1.55;
   margin-bottom: 16px;
   word-wrap: break-word;
+  white-space: pre-wrap;
 }
 
 /* Действия под постом */

@@ -135,38 +135,32 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function renderList(container, items) {
-    if (items.length === 0) {
-      const isToday = (currentDate === todayISO());
-      container.innerHTML = `
-        <div class="diary-empty">
-          ${isToday ? 'Ты ещё ничего не ел сегодня' : 'Пусто'}
-        </div>
-      `;
+    if (!items.length) {
+      const message = currentDate === todayISO() ? 'Ты ещё ничего не ел сегодня' : 'Пусто';
+      container.replaceChildren(createElement('div', 'diary-empty', message));
       return;
     }
 
-    container.innerHTML = items.map(item => {
-      const gramsStr = item.grams ? `${item.grams} г · ` : '';
-      return `
-        <div class="diary-item" data-id="${item.id}">
-          <div class="diary-item__info">
-            <div class="diary-item__name">${escapeHtml(item.name)}</div>
-            <div class="diary-item__details">
-              ${gramsStr}
-              ${Math.round(item.calories)} ккал
-              · Б ${Math.round(item.protein || 0)}
-              · Ж ${Math.round(item.fats || 0)}
-              · У ${Math.round(item.carbs || 0)}
-            </div>
-          </div>
-          <button type="button" class="diary-item__delete" data-id="${item.id}" aria-label="Удалить">×</button>
-        </div>
-      `;
-    }).join('');
+    container.replaceChildren(...items.map(item => {
+      const row = createElement('div', 'diary-item');
+      row.dataset.id = item.id;
+      const info = createElement('div', 'diary-item__info');
+      const grams = item.grams ? `${item.grams} г · ` : '';
+      const details = `${grams}${Math.round(item.calories)} ккал · Б ${Math.round(item.protein || 0)}`
+        + ` · Ж ${Math.round(item.fats || 0)} · У ${Math.round(item.carbs || 0)}`;
+      info.append(
+        createElement('div', 'diary-item__name', item.name),
+        createElement('div', 'diary-item__details', details)
+      );
 
-    container.querySelectorAll('.diary-item__delete').forEach(btn => {
-      btn.addEventListener('click', () => deleteItem(btn.dataset.id));
-    });
+      const remove = createElement('button', 'diary-item__delete', '×');
+      remove.type = 'button';
+      remove.dataset.id = item.id;
+      remove.setAttribute('aria-label', 'Удалить');
+      remove.addEventListener('click', () => deleteItem(remove.dataset.id));
+      row.append(info, remove);
+      return row;
+    }));
   }
 
   async function deleteItem(id) {
@@ -184,11 +178,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     location.href = `${page}?date=${currentDate}`;
   }
 
-  function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+  function createElement(tag, className, text) {
+    const element = document.createElement(tag);
+    element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
   }
 });
