@@ -20,8 +20,12 @@ window.authReady = (async function guard() {
 
 // logout() — завершить вход и открыть страницу авторизации
 async function logout() {
-  await API.logout();
-  location.replace('index.html');
+  try {
+    await API.logout();
+    location.replace('index.html');
+  } catch {
+    alert('Не удалось завершить сеанс на сервере. Попробуйте выйти ещё раз.');
+  }
 }
 
 window.logout = logout;

@@ -1,4 +1,4 @@
-// Слой запросов к FastAPI. В localStorage хранятся только токены входа.
+// Слой запросов к FastAPI. Access-токен хранится только в памяти страницы.
 const API_BASE_URL = '/api';
 const PRODUCT_CATEGORIES = {};
 const RECIPE_CATEGORIES = { mass: 'Массонабор', loss: 'Похудение', balance: 'Баланс' };
@@ -13,16 +13,37 @@ function _qs(params) {
 }
 
 let _refreshRequest = null;
+let _accessToken = null;
 let _currentUser = null;
 let _profileRequest = null;
+let _logoutRequest = null;
+let _sessionVersion = 0;
+const _sessionChannel = typeof BroadcastChannel === 'function'
+  ? new BroadcastChannel('fooddiary-session')
+  : null;
 
 // _clearSession() — удалить токены и профиль из памяти страницы
 function _clearSession() {
+  _sessionVersion += 1;
+  _accessToken = null;
   _currentUser = null;
-  localStorage.removeItem('access_token');
-  localStorage.removeItem('refresh_token');
-  localStorage.removeItem('currentUser');
+  _refreshRequest = null;
+  _profileRequest = null;
 }
+
+// Вкладки делят refresh-cookie, но хранят отдельные access-токены в RAM.
+if (_sessionChannel) {
+  _sessionChannel.addEventListener('message', event => {
+    if (event.data !== 'changed') return;
+    _clearSession();
+    location.reload();
+  });
+}
+
+// Страница из кеша истории браузера могла сохранить старый токен в памяти.
+window.addEventListener('pageshow', event => {
+  if (event.persisted) location.reload();
+});
 
 function _requireLogin() {
   _clearSession();
@@ -32,23 +53,35 @@ function _requireLogin() {
   }
 }
 
+function _authError(message = 'Войдите в аккаунт заново') {
+  const error = new Error(message);
+  error.status = 401;
+  return error;
+}
+
+// Не применяем ответы запросов, отправленных до выхода или смены аккаунта.
+function _checkSession(version) {
+  if (version !== _sessionVersion || _logoutRequest) {
+    throw _authError();
+  }
+}
+
 async function _refreshAccessToken() {
   if (_refreshRequest) return _refreshRequest;
 
-  if (!localStorage.getItem('access_token')) {
-    _requireLogin();
-    throw new Error('Войдите в аккаунт заново');
-  }
+  const version = _sessionVersion;
+  _checkSession(version);
 
-  _refreshRequest = (async () => {
+  const request = (async () => {
     const res = await fetch(API_BASE_URL + '/users/access-token', {
       method: 'POST',
       credentials: 'same-origin'
     });
+    _checkSession(version);
 
     if (res.status === 401) {
       _requireLogin();
-      throw new Error('Срок входа истёк. Войдите заново');
+      throw _authError('Срок входа истёк. Войдите заново');
     }
 
     if (!res.ok) {
@@ -56,25 +89,39 @@ async function _refreshAccessToken() {
     }
 
     const data = await res.json();
+    _checkSession(version);
 
     if (typeof data.access_token !== 'string' || !data.access_token) {
       throw new Error('Сервер не вернул access-токен');
     }
 
-    localStorage.setItem('access_token', data.access_token);
-    return data.access_token;
+    _accessToken = data.access_token;
+    return _accessToken;
   })();
+  _refreshRequest = request;
 
   try {
-    return await _refreshRequest;
+    return await request;
   } finally {
-    _refreshRequest = null;
+    if (_refreshRequest === request) _refreshRequest = null;
   }
 }
 
 async function _http(method, url, body, retry = true) {
+  const isProtected = ![
+    '/users/token', '/users/register', '/users/logout',
+    '/users/access-token', '/users/refresh-token'
+  ].includes(url);
+  const version = _sessionVersion;
+  if (isProtected) {
+    _checkSession(version);
+    // После перехода на новую страницу токен восстанавливается из refresh-cookie.
+    if (!_accessToken) await _refreshAccessToken();
+    _checkSession(version);
+  }
+
   const headers = {};
-  const token = localStorage.getItem('access_token');
+  const token = _accessToken;
   const isForm = body instanceof URLSearchParams;
 
   if (token) {
@@ -96,21 +143,19 @@ async function _http(method, url, body, retry = true) {
     credentials: 'same-origin'
   });
 
-  const isProtected = ![
-    '/users/token', '/users/register', '/users/logout',
-    '/users/access-token', '/users/refresh-token'
-  ].includes(url);
+  if (isProtected) _checkSession(version);
 
   if (res.status === 401 && isProtected) {
     if (retry) {
       // Параллельный запрос мог уже получить новый токен.
-      if (localStorage.getItem('access_token') === token) {
+      if (_accessToken === token) {
         await _refreshAccessToken();
       }
+      _checkSession(version);
       return _http(method, url, body, false);
     }
     _requireLogin();
-    throw new Error('Войдите в аккаунт заново');
+    throw _authError();
   }
 
   if (!res.ok) {
@@ -135,7 +180,9 @@ async function _http(method, url, body, retry = true) {
 
   if (res.status === 204) return null;
 
-  return res.json();
+  const data = await res.json();
+  if (isProtected) _checkSession(version);
+  return data;
 }
 
 let _categoryRequest = null;
@@ -226,12 +273,16 @@ const API = {
 
     const tokens = await _http('POST', '/users/token', form);
 
-    localStorage.setItem('access_token', tokens.access_token);
-    // localStorage.setItem('refresh_token', tokens.refresh_token);
-    _currentUser = null;
+    if (typeof tokens.access_token !== 'string' || !tokens.access_token) {
+      throw new Error('Сервер не вернул access-токен');
+    }
+    _clearSession();
+    _accessToken = tokens.access_token;
 
     try {
-      return await this.getProfile();
+      const user = await this.getProfile();
+      _sessionChannel?.postMessage('changed');
+      return user;
     } catch (error) {
       _clearSession();
       throw error;
@@ -239,15 +290,18 @@ const API = {
   },
 
   async logout() {
+    if (_logoutRequest) return _logoutRequest;
+
+    _clearSession();
+    // Refresh-cookie удаляет сервер даже при отсутствии access-токена в памяти.
+    const request = _http('POST', '/users/logout');
+    _logoutRequest = request;
     try {
-      if (localStorage.getItem('access_token')) {
-        await _http('POST', '/users/logout');
-      }
-    } catch (error) {
-      // Выходим локально даже при истёкшем токене или недоступном сервере.
-      console.warn('Не удалось подтвердить выход на сервере:', error.message);
+      await request;
+      _sessionChannel?.postMessage('changed');
     } finally {
       _clearSession();
+      _logoutRequest = null;
     }
   },
 
@@ -256,36 +310,28 @@ const API = {
     return _currentUser;
   },
 
-// restoreUser() — проверить вход на сервере после открытия страницы
-async restoreUser() {
-  if (_currentUser) return _currentUser;
+  // restoreUser() — восстановить вход через refresh-cookie и загрузить профиль.
+  async restoreUser() {
+    if (_currentUser) return _currentUser;
+    if (_logoutRequest) return null;
+    if (_profileRequest) return _profileRequest;
 
-  if (!localStorage.getItem('access_token')) {
-    return null;
-  }
-
-  if (_profileRequest) return _profileRequest;
-
-  _profileRequest = (async () => {
-    try {
-      return await this.getProfile();
-    } catch (error) {
-      // Если сессия была очищена из-за невалидного refresh-cookie,
-      // пользователь больше не авторизован.
-      if (!localStorage.getItem('access_token')) {
-        return null;
+    const request = (async () => {
+      try {
+        return await this.getProfile();
+      } catch (error) {
+        if (error.status === 401) return null;
+        throw error;
       }
+    })();
+    _profileRequest = request;
 
-      throw error;
+    try {
+      return await request;
+    } finally {
+      if (_profileRequest === request) _profileRequest = null;
     }
-  })();
-
-  try {
-    return await _profileRequest;
-  } finally {
-    _profileRequest = null;
-  }
-},
+  },
 
   isAdmin() {
     const u = this.getCurrentUser();
@@ -322,6 +368,7 @@ async restoreUser() {
   async deleteAccount() {
     await _http('DELETE', '/account');
     _clearSession();
+    _sessionChannel?.postMessage('changed');
   },
 
   // getCategories() — загрузить категории продуктов с сервера
@@ -457,5 +504,11 @@ async restoreUser() {
 };
 
 window.API = API;
-// Удалить устаревшую копию профиля; остальные старые данные не затрагиваем.
-localStorage.removeItem('currentUser');
+// Удалить данные авторизации, оставшиеся в браузере от предыдущей версии.
+try {
+  localStorage.removeItem('access_token');
+  localStorage.removeItem('refresh_token');
+  localStorage.removeItem('currentUser');
+} catch {
+  // Хранилище может быть отключено браузером. Для входа оно теперь не требуется.
+}
