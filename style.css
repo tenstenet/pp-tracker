@@ -315,6 +315,41 @@ a {
 /* ============================================
    7. СТРАНИЦЫ АВТОРИЗАЦИИ
    ============================================ */
+.auth-consent {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.auth-consent a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.auth-consent__choice {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 0 8px;
+  margin-bottom: 8px;
+}
+
+.auth-consent__choice input {
+  margin-top: 4px;
+}
+
+.auth-consent__choice .form__error {
+  grid-column: 2;
+}
+
+.auth-consent__choice .form__error:empty {
+  display: none;
+}
+
+.legal-content > * + * {
+  margin-top: 12px;
+}
+
 .auth {
   display: flex;
   justify-content: center;

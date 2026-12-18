@@ -4,6 +4,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const email = document.getElementById('reg-email');
   const password = document.getElementById('reg-password');
   const repeat = document.getElementById('reg-password2');
+  const privacy = document.getElementById('reg-privacy');
+  const terms = document.getElementById('reg-terms');
 
   AuthForm.init(form, {
     pendingText: 'Создаём...',
@@ -12,6 +14,8 @@ document.addEventListener('DOMContentLoaded', () => {
       [email, AuthForm.emailError(email.value.trim())],
       [password, passwordError(password.value)],
       [repeat, repeatError()],
+      [privacy, privacy.checked ? '' : 'Подтвердите, что ознакомились с политикой конфиденциальности.'],
+      [terms, terms.checked ? '' : 'Примите условия пользования.'],
     ],
     submit: () => API.register({
       name: name.value.trim(),

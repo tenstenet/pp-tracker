@@ -50,6 +50,19 @@
             <span class="form__error" id="reg-password2-error" data-error-for="reg-password2" aria-live="polite"></span>
           </div>
 
+          <div class="auth-consent">
+            <div class="auth-consent__choice">
+              <input type="checkbox" id="reg-privacy" required aria-labelledby="reg-privacy-text" aria-describedby="reg-privacy-error">
+              <span id="reg-privacy-text"><label for="reg-privacy">Я ознакомился с</label> <a href="privacy.html" target="_blank" rel="noopener">Политикой конфиденциальности</a>.</span>
+              <span class="form__error" id="reg-privacy-error" aria-live="polite"></span>
+            </div>
+            <div class="auth-consent__choice">
+              <input type="checkbox" id="reg-terms" required aria-labelledby="reg-terms-text" aria-describedby="reg-terms-error">
+              <span id="reg-terms-text"><label for="reg-terms">Я принимаю</label> <a href="terms.html" target="_blank" rel="noopener">Условия пользования</a>.</span>
+              <span class="form__error" id="reg-terms-error" aria-live="polite"></span>
+            </div>
+          </div>
+
           <div data-form-error hidden>
             <p class="form__error" role="alert"></p>
           </div>
@@ -84,12 +97,13 @@
       <div class="footer__bottom">
         <p>© 2026 FoodDiary. Все права защищены.</p>
         <a href="privacy.html" class="footer__privacy">Политика конфиденциальности</a>
+        <a href="terms.html" class="footer__privacy">Условия пользования</a>
       </div>
     </div>
   </footer>
 
   <script src="js/api.js"></script>
   <script src="js/auth-form.js"></script>
-  <script src="js/register.js?v=2"></script>
+  <script src="js/register.js?v=3"></script>
 </body>
 </html>
