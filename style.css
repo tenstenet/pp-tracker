@@ -320,6 +320,35 @@ a {
   line-height: 1.5;
 }
 
+.cookie-notice:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 14px 18px;
+  background-color: var(--color-grey);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-btn);
+  font-size: 14px;
+}
+
+.cookie-notice p {
+  flex: 1 1 260px;
+}
+
+.cookie-notice a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cookie-notice .button {
+  padding: 8px 16px;
+  font-size: 14px;
+}
+
 .auth-consent a {
   color: inherit;
   text-decoration: underline;
